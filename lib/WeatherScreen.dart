@@ -3,14 +3,14 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
-class Weatherscreen extends StatefulWidget {
-  const Weatherscreen({super.key});
+class WeatherScreen extends StatefulWidget {
+  const WeatherScreen({super.key});
 
   @override
-  State<Weatherscreen> createState() => _WeatherscreenState();
+  State<WeatherScreen> createState() => _WeatherScreenState();
 }
 
-class _WeatherscreenState extends State<Weatherscreen> {
+class _WeatherScreenState extends State<WeatherScreen> {
   final searchController = TextEditingController(text: "Dhaka");
   bool isLoading = false;
   String? errorMessage;
@@ -54,70 +54,56 @@ class _WeatherscreenState extends State<Weatherscreen> {
       throw Exception(e.toString());
     }
   }
-
   Future<void> fetchUsers(String city) async {
-    setState(() {
-      isLoading = true;
-      errorMessage = null;
-    });
-
     try {
+      setState(() => isLoading = true);
+
       final geoData = await geoLocation(city);
+
       final url = Uri.parse(
           "https://api.open-meteo.com/v1/forecast?"
-              "latitude=${geoData.lat}&longitude=${geoData.lon}&daily=temperature_2m_max,temperature_2m_min,"
-              "sunrise,sunset&hourly=temperature_2m,weather_code,wind_speed_10m&current=temperature_2m,"
-              "weather_code,wind_speed_10m&timezone=auto");
+              "latitude=${geoData.lat}&longitude=${geoData.lon}"
+              "&current=temperature_2m,weather_code,wind_speed_10m"
+              "&hourly=temperature_2m,weather_code,wind_speed_10m"
+      );
+
+
       final res = await http.get(url);
-      //print("weather response: ${res.body}");
-      if (res.statusCode != 200)
+
+      if (res.statusCode != 200) {
         throw Exception("Weather fetch failed ${res.statusCode}");
+      }
 
-      final deData = jsonDecode(res.body) as Map<String, dynamic>;
-      print("weather data: $deData");
-      final currentData = deData['current'] as Map<String, dynamic>;
-      final currentTemp = (currentData['temperature'] as num).toDouble();
-      final currentWind = (currentData['wind_speed'] as num).toDouble();
-      final currentWCode = (currentData['weather_code'] as num).toInt();
-      final currentDesc = currentData['weather_code'].toString();
+      final data = jsonDecode(res.body);
 
-      var hourlyMap = deData['hourly'] as Map<String, dynamic>;
+      var hourlyMap = data['hourly'] as Map<String, dynamic>;
       final hourlyTime = (hourlyMap['time'] as List).map((e) => DateTime.parse(e as String)).toList();
       final hourlyTemp = (hourlyMap['temperature_2m'] as List).map((e) => (e as num).toDouble()).toList();
       final hourlyCode = (hourlyMap['weather_code'] as List).map((e) => (e as num).toInt()).toList();
       final hourlyWind = (hourlyMap['wind_speed_10m'] as List).map((e) => (e as num).toDouble()).toList();
-
-      final hourlyData = <Hourly>[];
-      for (int i = 0; i < hourlyTime.length; i++) {
-        hourlyData.add(
-          Hourly(
-            time: hourlyTime[i],
-            temp: hourlyTemp[i],
-            weatherCode: hourlyCode[i],
-          ),
-        );
-      }
+     // final hourlyData = <Hourly>[];
+      for (int i = 0; i < hourlyTime.length; i++)
+      { hourly.add( Hourly(
+        time: hourlyTime[i],
+        temp: hourlyTemp[i],
+        weatherCode: hourlyCode[i],
+      ),
+      );}
 
       setState(() {
         cityName = geoData.city;
-        temp = currentTemp;
-        wind = currentWind;
-        wCode = currentWCode;
+        temp = (data["current"]["temperature_2m"] as num).toDouble();
+        wind = (data["current"]["wind_speed_10m"] as num).toDouble();
+        wCode = (data["current"]["weather_code"] as num).toInt();
         weatherDescription = codeToDescription(wCode!);
-        hourly = hourlyData;
       });
-
-
-    }
-    catch (e) {
-      throw Exception(e.toString());
-    }finally{
-      setState(() {
-        isLoading = false;
-      });
-
+    } catch (e) {
+      print("Error: $e");
+    } finally {
+      setState(() => isLoading = false);
     }
   }
+
 
   String codeToDescription(int code){
     switch(code){
@@ -173,7 +159,7 @@ class _WeatherscreenState extends State<Weatherscreen> {
   void initState() {
     // TODO: implement initState
     super.initState();
-    //fetchUsers();
+   // fetchUsers(searchController.text);
 
   }
 
@@ -206,16 +192,20 @@ class _WeatherscreenState extends State<Weatherscreen> {
                 labelText: "Enter city (e.g.. Dhaka)",
                 labelStyle: TextStyle(color: Colors.white),
                 enabledBorder: OutlineInputBorder(
-                    borderSide: BorderSide (color: Colors.white)),
+                    borderSide: BorderSide (color: Colors.white70)),
                 focusedBorder: OutlineInputBorder(
-                  borderSide: BorderSide (color: Colors.blueAccent),
+                  borderSide: BorderSide (color: Colors.white),
           ) )
                 )),
                   const SizedBox(width: 8,),
-                  FilledButton(onPressed: (){
-                    isLoading ? null : ()=>fetchUsers( searchController.text);
-                  },
-                   child: const Text("Search"))
+                  FilledButton(
+                    onPressed: isLoading
+                        ? null
+                        : () async {await fetchUsers(searchController.text);
+                      },
+
+                    child: const Text("Search"),
+                  )
         ],
               ),
             const SizedBox(height: 16,),
@@ -223,7 +213,90 @@ class _WeatherscreenState extends State<Weatherscreen> {
               const LinearProgressIndicator(),
             if(errorMessage!= null)
               Text(errorMessage!, style: TextStyle(color: Colors.red),),
-            ],
+            Column(
+              children: [Text("MY LOCATION", style: TextStyle(color:Colors.white,fontSize: 16, fontWeight: FontWeight.bold),),
+                     if(cityName != null)
+                       Text("$cityName", style: const TextStyle(color:Colors.white,fontSize: 20, fontWeight: FontWeight.bold),),
+                     if(temp != null)
+                       Text("${temp!.toStringAsFixed(1)} °C", style: const TextStyle(color:Colors.white,fontSize: 40, fontWeight: FontWeight.bold),),
+                     if(wCode != null)
+                       Row( mainAxisAlignment: MainAxisAlignment.center,
+                         children: [
+                           codeToIcon(wCode!) as Widget,
+                           const SizedBox(width: 8,),
+                           Text("$weatherDescription", style: const TextStyle(color:Colors.white,fontSize: 16, fontWeight: FontWeight.bold),)
+                         ],
+                       ),
+                      if(wind != null)
+                        Card(
+                          color: Colors.white70,
+                          child: Padding(
+                            padding: const EdgeInsets.all(8.0),
+                            child: Text("Wind Speed: ${wind!.toStringAsFixed(1)} km/h",
+                              style: TextStyle(
+                                  color: Colors.blueGrey,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold
+                              ),),
+                          ),
+                        ),
+                     if(hourly.isNotEmpty)
+                       Column(
+                         crossAxisAlignment: CrossAxisAlignment.start,
+                         children: [
+                           const SizedBox(height: 16,),
+                           const Text("Hourly Forecast:",
+                             style: TextStyle(
+                                 color: Colors.white,
+                                 fontSize: 20,
+                                 fontWeight: FontWeight.bold
+                             ),),
+                           const SizedBox(height: 8,),
+                           SizedBox(
+                             height: 150,
+                             child: ListView.builder(
+                               scrollDirection: Axis.horizontal,
+                               itemCount: hourly.length,
+                               itemBuilder: (context, index){
+                                 final hourData = hourly[index];
+                                 return Card(
+                                   color: Colors.white70,
+                                   child: Container(
+                                     width: 100,
+                                     padding: EdgeInsets.all(8),
+                                     child: Column(
+                                       mainAxisAlignment: MainAxisAlignment.center,
+                                       children: [
+                                         Text("${hourData.time.hour}:00",
+                                           style: TextStyle(
+                                               color: Colors.blueGrey,
+                                               fontSize: 16,
+                                               fontWeight: FontWeight.bold
+                                           ),),
+                                         const SizedBox(height: 8,),
+                                         codeToIcon(hourData.weatherCode) as Widget,
+                                         const SizedBox(height: 8,),
+                                         Text("${hourData.temp.toStringAsFixed(1)} °C",
+                                           style: TextStyle(
+                                               color: Colors.blueGrey,
+                                               fontSize: 16,
+                                               fontWeight: FontWeight.bold
+                                           ),),
+                                       ],
+                                     ),
+                                   ),
+                                 );
+                               },
+                             ),
+                           )
+                         ],
+                       )
+
+               ],
+
+            )
+
+          ],
         ),
       ),
     );

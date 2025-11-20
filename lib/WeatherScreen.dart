@@ -181,16 +181,28 @@ class _WeatherScreenState extends State<WeatherScreen> {
 
    Geolocator geolocator = Geolocator();
   @override
-  Future<void> initState() async {
-    // TODO: implement initState
+  @override
+  void initState() {
     super.initState();
-    Position position = await Geolocator.getCurrentPosition(
-      locationSettings: LocationSettings(accuracy: LocationAccuracy.high),
-    );
+    _initLocation(); // call async function without await
+  }
 
-    String? city = await getCityFromPosition(position);
-    fetchUsers(city!);
+  Future<void> _initLocation() async {
+    try {
+      Position position = await Geolocator.getCurrentPosition(
+        locationSettings: LocationSettings(accuracy: LocationAccuracy.high),
+      );
 
+      String? city = await getCityFromPosition(position);
+
+      if (city != null) {
+        fetchUsers(city);
+      } else {
+        print("Could not determine city from location");
+      }
+    } catch (e) {
+      print("Error fetching location: $e");
+    }
   }
 
   @override

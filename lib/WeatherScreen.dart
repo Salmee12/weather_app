@@ -2,6 +2,9 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:geolocator/geolocator.dart';
+
+import 'Geolocator.dart';
 
 class WeatherScreen extends StatefulWidget {
   const WeatherScreen({super.key});
@@ -22,7 +25,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
   String? weatherDescription;
 
   double? high,low;
-  List<Daily> dailyData = [];
+ List<Daily> dailyData = [];
   List<Hourly> hourly = [];
 
   Future<({String? city,double? lat, double? lon})> geoLocation(String city) async {
@@ -58,13 +61,14 @@ class _WeatherScreenState extends State<WeatherScreen> {
     try {
       setState(() => isLoading = true);
 
-      final geoData = await geoLocation(city);
+       final geoData = await geoLocation(city);
+
 
       final url = Uri.parse(
-          "https://api.open-meteo.com/v1/forecast?"
-              "latitude=${geoData.lat}&longitude=${geoData.lon}"
-              "&current=temperature_2m,weather_code,wind_speed_10m"
-              "&hourly=temperature_2m,weather_code,wind_speed_10m"
+          "https://api.open-meteo.com/v1/forecast?latitude=${geoData.lat}"
+              "&longitude=${geoData.lon}1&daily=temperature_2m_max,temperature_2m_min,"
+              "sunrise,sunset&hourly=temperature_2m,weather_code,wind_speed_10m&current=temperature_2m,"
+              "weather_code,wind_speed_10m&timezone=auto"
       );
 
 
@@ -89,6 +93,26 @@ class _WeatherScreenState extends State<WeatherScreen> {
         weatherCode: hourlyCode[i],
       ),
       );}
+      print(hourly[0].time );
+      print(hourly[0].temp );
+      print(hourly[0].weatherCode);
+
+      var dailyMap = data['daily'] as Map<String, dynamic>;
+      final dailyTime = (dailyMap['time'] as List).map((e) => DateTime.parse(e as String)).toList();
+      final dailyTMin = (dailyMap['temperature_2m_min'] as List).map((e) => (e as num).toDouble()).toList();
+      final dailyTMax = (dailyMap['temperature_2m_max'] as List).map((e) => (e as num).toDouble()).toList();
+      // final dailyData = <Daily>[];
+      for (int i = 0; i < dailyTime.length; i++)
+      { dailyData.add( Daily(
+        date: dailyTime[i],
+        tMin: dailyTMin[i],
+        tMax: dailyTMax[i],
+      ),
+      );}
+      print("Daildata:\n ${dailyData[0].date}" );
+      print(dailyData[0].tMin );
+      print(dailyData[0].tMax );
+
 
       setState(() {
         cityName = geoData.city;
@@ -155,11 +179,17 @@ class _WeatherScreenState extends State<WeatherScreen> {
     }
   }
 
+   Geolocator geolocator = Geolocator();
   @override
-  void initState() {
+  Future<void> initState() async {
     // TODO: implement initState
     super.initState();
-   // fetchUsers(searchController.text);
+    Position position = await Geolocator.getCurrentPosition(
+      locationSettings: LocationSettings(accuracy: LocationAccuracy.high),
+    );
+
+    String? city = await getCityFromPosition(position);
+    fetchUsers(city!);
 
   }
 
@@ -241,55 +271,106 @@ class _WeatherScreenState extends State<WeatherScreen> {
                           ),
                         ),
                      if(hourly.isNotEmpty)
-                       Column(
-                         crossAxisAlignment: CrossAxisAlignment.start,
-                         children: [
-                           const SizedBox(height: 16,),
-                           const Text("Hourly Forecast:",
-                             style: TextStyle(
-                                 color: Colors.white,
-                                 fontSize: 20,
-                                 fontWeight: FontWeight.bold
-                             ),),
-                           const SizedBox(height: 8,),
-                           SizedBox(
-                             height: 150,
-                             child: ListView.builder(
-                               scrollDirection: Axis.horizontal,
-                               itemCount: hourly.length,
-                               itemBuilder: (context, index){
-                                 final hourData = hourly[index];
-                                 return Card(
-                                   color: Colors.white70,
-                                   child: Container(
-                                     width: 100,
-                                     padding: EdgeInsets.all(8),
-                                     child: Column(
-                                       mainAxisAlignment: MainAxisAlignment.center,
-                                       children: [
-                                         Text("${hourData.time.hour}:00",
-                                           style: TextStyle(
-                                               color: Colors.blueGrey,
-                                               fontSize: 16,
-                                               fontWeight: FontWeight.bold
-                                           ),),
-                                         const SizedBox(height: 8,),
-                                         codeToIcon(hourData.weatherCode) as Widget,
-                                         const SizedBox(height: 8,),
-                                         Text("${hourData.temp.toStringAsFixed(1)} °C",
-                                           style: TextStyle(
-                                               color: Colors.blueGrey,
-                                               fontSize: 16,
-                                               fontWeight: FontWeight.bold
-                                           ),),
-                                       ],
+                       SingleChildScrollView(
+                         child: Column(
+                           crossAxisAlignment: CrossAxisAlignment.start,
+                           children: [
+                             const SizedBox(height: 16,),
+                             const Text("Hourly Forecast:",
+                               style: TextStyle(
+                                   color: Colors.white,
+                                   fontSize: 20,
+                                   fontWeight: FontWeight.bold
+                               ),),
+                             const SizedBox(height: 8,),
+                             SizedBox(
+                               height: 150,
+                               child: ListView.builder(
+                                 scrollDirection: Axis.horizontal,
+                                 itemCount: hourly.length,
+                                 itemBuilder: (context, index){
+                                   final hourData = hourly[index];
+                                   return Card(
+                                     color: Colors.white70,
+                                     child: Container(
+                                       width: 100,
+                                       padding: EdgeInsets.all(8),
+                                       child: Column(
+                                         mainAxisAlignment: MainAxisAlignment.center,
+                                         children: [
+                                           Text("${hourData.time.hour}:00",
+                                             style: TextStyle(
+                                                 color: Colors.blueGrey,
+                                                 fontSize: 16,
+                                                 fontWeight: FontWeight.bold
+                                             ),),
+                                           const SizedBox(height: 8,),
+                                           codeToIcon(hourData.weatherCode) as Widget,
+                                           const SizedBox(height: 8,),
+                                           Text("${hourData.temp.toStringAsFixed(1)} °C",
+                                             style: TextStyle(
+                                                 color: Colors.blueGrey,
+                                                 fontSize: 16,
+                                                 fontWeight: FontWeight.bold
+                                             ),),
+                                         ],
+                                       ),
                                      ),
-                                   ),
-                                 );
-                               },
+                                   );
+                                 },
+                               ),
                              ),
-                           )
-                         ],
+                              const SizedBox(height: 16,),
+                              const Text("Daily Forecast:",
+                                style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.bold
+                                ),),
+                              const SizedBox(height: 8,),
+                              SizedBox(
+                               height: 150,
+                               child: ListView.builder(
+                                 scrollDirection: Axis.horizontal,
+                                 itemCount: dailyData.length,
+                                 itemBuilder: (context, index){
+                                   final dayData = dailyData[index];
+                                   return Card(
+                                     color: Colors.white70,
+                                     child: Container(
+                                       width: 120,
+                                       padding: EdgeInsets.all(8),
+                                       child: Column(
+                                         mainAxisAlignment: MainAxisAlignment.center,
+                                         children: [
+                                           Text("${dayData.date.day}/${dayData.date.month}",
+                                             style: TextStyle(
+                                                 color: Colors.blueGrey,
+                                                 fontSize: 16,
+                                                 fontWeight: FontWeight.bold
+                                             ),),
+                                           const SizedBox(height: 8,),
+                                           Text("Min: ${dayData.tMin.toStringAsFixed(1)} °C",
+                                             style: TextStyle(
+                                                 color: Colors.blueGrey,
+                                                 fontSize: 16,
+                                                 fontWeight: FontWeight.bold
+                                             ),),
+                                           const SizedBox(height: 4,),
+                                           Text("Max: ${dayData.tMax.toStringAsFixed(1)} °C",
+                                             style: TextStyle(
+                                                 color: Colors.blueGrey,
+                                                 fontSize: 16,
+                                                 fontWeight: FontWeight.bold
+                                             ),),
+                                         ],
+                                       ),
+                                     ),
+                                   );
+                                 },
+                               ),)
+                           ],
+                         ),
                        )
 
                ],
